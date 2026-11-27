@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Micrófono Izq → Der</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#777,#999);--red:#e4002b;--line:light-dark(#e5e5e5,#2a2a2a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,system-ui,sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
+main{max-width:480px;margin:auto}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:800}
+p.sub{color:var(--mute);margin:0 0 24px}
+.ears{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin-bottom:24px}
+.ear{border:3px solid var(--line);border-radius:20px;padding:18px 10px;text-align:center}
+.ear b{display:block;font-size:44px;line-height:1}
+.ear span{font-size:14px;color:var(--mute)}
+.ear.on{border-color:var(--red)}
+.arrow{font-size:28px;color:var(--red)}
+.meter{height:14px;border-radius:7px;background:var(--line);overflow:hidden;margin-bottom:24px}
+.meter i{display:block;height:100%;width:0;background:var(--red);transition:width .05s}
+button#go{width:100%;min-height:64px;border:0;border-radius:16px;background:var(--red);color:#fff;font:700 20px/1 inherit;cursor:pointer}
+button#go.stop{background:var(--ink);color:var(--bg)}
+label{display:block;margin:22px 0 6px;font-weight:600}
+input[type=range]{width:100%;height:44px;accent-color:var(--red)}
+select{width:100%;min-height:48px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px}
+.val{float:right;color:var(--mute);font-weight:400}
+.note{margin-top:28px;padding:14px 16px;border-left:4px solid var(--red);background:light-dark(#fafafa,#161616);font-size:15px}
+#status{margin-top:14px;font-size:15px;color:var(--mute);min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+  <h1>Micrófono<br>izquierda → derecha</h1>
+  <p class="sub">Capta por el micrófono (canal izquierdo) y lo reproduce solo en el auricular derecho.</p>
+
+  <div class="ears">
+    <div class="ear on"><b>I</b><span>escucha</span></div>
+    <div class="arrow">→</div>
+    <div class="ear on"><b>D</b><span>habla</span></div>
+  </div>
+
+  <div class="meter"><i id="lvl"></i></div>
+
+  <button id="go">Iniciar</button>
+  <div id="status">Conecta audífonos antes de iniciar.</div>
+
+  <label for="gain">Volumen <span class="val" id="gv">1.5×</span></label>
+  <input id="gain" type="range" min="0" max="6" step="0.1" value="1.5">
+
+  <label for="src">Entrada</label>
+  <select id="src">
+    <option value="left">Canal izquierdo del micrófono</option>
+    <option value="mix">Mezcla mono (todo el micrófono)</option>
+  </select>
+
+  <label for="out">Salida</label>
+  <select id="out">
+    <option value="1">Solo auricular derecho</option>
+    <option value="0">Solo auricular izquierdo</option>
+  </select>
+
+  <div class="note">
+    <b>Usa audífonos.</b> Con el altavoz del iPhone se produce acople (pitido).
+    El micrófono interno del iPhone suele ser mono; el canal izquierdo real solo existe con un micrófono estéreo externo. Si no hay canal izquierdo, se usa el único disponible.
+  </div>
+</main>
+
+<script>
+{
+  const go = document.getElementById('go'), st = document.getElementById('status');
+  const gainEl = document.getElementById('gain'), gv = document.getElementById('gv');
+  const srcEl = document.getElementById('src'), outEl = document.getElementById('out');
+  const lvl = document.getElementById('lvl');
+  let ctx, stream, source, splitter, mono, gain, merger, analyser, raf;
+
+  function wire() {
+    if (!ctx) return;
+    try { splitter.disconnect(); mono.disconnect(); gain.disconnect(); } catch (e) {}
+    if (srcEl.value === 'left') splitter.connect(mono, 0);
+    else { splitter.connect(mono, 0); if (source.channelCount > 1) splitter.connect(mono, 1); }
+    mono.connect(gain);
+    gain.connect(analyser);
+    gain.connect(merger, 0, Number(outEl.value));
+  }
+
+  function meter() {
+    const d = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(d);
+    let p = 0; for (const v of d) p = Math.max(p, Math.abs(v));
+    lvl.style.width = Math.min(100, p * 140) + '%';
+    raf = requestAnimationFrame(meter);
+  }
+
+  async function start() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        channelCount: { ideal: 2 }, echoCancellation: false,
+        noiseSuppression: false, autoGainControl: false, latency: 0 } });
+      ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      await ctx.resume();
+      source = ctx.createMediaStreamSource(stream);
+      splitter = ctx.createChannelSplitter(2);
+      mono = ctx.createGain(); mono.channelCountMode = 'explicit'; mono.channelCount = 1;
+      gain = ctx.createGain(); gain.gain.value = Number(gainEl.value);
+      merger = ctx.createChannelMerger(2);
+      analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+      source.connect(splitter);
+      merger.connect(ctx.destination);
+      wire(); meter();
+      const ch = stream.getAudioTracks()[0].getSettings().channelCount || 1;
+      st.textContent = 'Activo · micrófono de ' + ch + (ch > 1 ? ' canales' : ' canal (mono)');
+      go.textContent = 'Detener'; go.classList.add('stop');
+    } catch (e) {
+      st.textContent = 'No se pudo abrir el micrófono: ' + e.message + '. Ábrela en Safari desde una dirección https y permite el acceso.';
+      stop();
+    }
+  }
+
+  function stop() {
+    cancelAnimationFrame(raf); lvl.style.width = '0';
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (ctx) ctx.close();
+    ctx = stream = null;
+    go.textContent = 'Iniciar'; go.classList.remove('stop');
+    if (!st.textContent.startsWith('No se pudo')) st.textContent = 'Detenido.';
+  }
+
+  go.addEventListener('click', () => ctx ? stop() : start());
+  gainEl.addEventListener('input', () => {
+    gv.textContent = Number(gainEl.value).toFixed(1) + '×';
+    if (gain) gain.gain.setTargetAtTime(Number(gainEl.value), ctx.currentTime, 0.02);
+  });
+  srcEl.addEventListener('change', wire);
+  outEl.addEventListener('change', wire);
+  document.querySelectorAll('.ear')[0].classList.toggle('on', true);
+}
+</script>
+</body>
+</html>

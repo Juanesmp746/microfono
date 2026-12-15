@@ -46,7 +46,8 @@ final class AudioRouter: ObservableObject {
             // A2DP: el sonido sale por AirPods/Bluetooth y se graba con el micrófono del iPhone.
             // mixWithOthers: otras apps con audio no lo detienen.
             try s.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP, .mixWithOthers])
-            try s.setPreferredIOBufferDuration(0.005)
+            try s.setPreferredSampleRate(48_000)
+            try s.setPreferredIOBufferDuration(0.002)   // ~96 muestras: lo mínimo que iOS acepte
             try s.setActive(true)
         } catch { status = "Error de audio: \(error.localizedDescription)"; return }
         stereoMic = preferStereoBuiltInMic(s)
@@ -174,8 +175,10 @@ final class AudioRouter: ObservableObject {
     }
 
     private func updateStatus() {
-        let out = AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "?"
-        status = "Activo · salida: \(out) · micrófono \(stereoMic ? "estéreo (izquierdo)" : "mono")"
+        let s = AVAudioSession.sharedInstance()
+        let out = s.currentRoute.outputs.first?.portName ?? "?"
+        let ms = Int(((s.inputLatency + s.outputLatency + 2 * s.ioBufferDuration) * 1000).rounded())
+        status = "Activo · salida: \(out) · retraso ≈ \(ms) ms · micrófono \(stereoMic ? "estéreo (izquierdo)" : "mono")"
     }
 }
 

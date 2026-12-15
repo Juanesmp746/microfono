@@ -1,0 +1,31 @@
+# Proyecto Xcode generado con XcodeGen (lo hace GitHub Actions; no necesitas Mac)
+name: Microfono
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Microfono:
+    type: application
+    platform: iOS
+    sources: [Microfono]
+    scheme: {}
+    info:
+      path: Microfono/Info.plist
+      properties:
+        CFBundleDisplayName: Micrófono
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSMicrophoneUsageDescription: El micrófono capta el sonido y lo reproduce en tu auricular derecho.
+        UIBackgroundModes: [audio]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.masimpa.microfono
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
